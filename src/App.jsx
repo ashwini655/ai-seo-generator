@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import './App.css'
 
-
-const API_KEY = import.meta.env.VITE_API_KEY;
+const API_KEY = import.meta.env.VITE_API_KEY
+const MODEL = 'gemini-3.5-flash-lite'
 function CopyBtn({ text }) {
   const [done, setDone] = useState(false)
   return (
@@ -19,6 +19,11 @@ function CopyBtn({ text }) {
   )
 }
 
+function parseJson(raw) {
+  const cleaned = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
+  return JSON.parse(cleaned)
+}
+
 export default function App() {
   const [keyword, setKeyword] = useState('')
   const [result, setResult] = useState(null)
@@ -26,24 +31,56 @@ export default function App() {
   const [error, setError] = useState('')
 
   async function generate() {
-    setLoading(true); setError(''); setResult(null)
+    if (!keyword.trim() || loading) return
+
+    if (!API_KEY) {
+      setError('API key missing. Add VITE_API_KEY to .env and restart the dev server.')
+      return
+    }
+
+    setLoading(true)
+    setError('')
+    setResult(null)
+
     try {
       const res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent',
+        `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': API_KEY },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': API_KEY,
+          },
           body: JSON.stringify({
-            contents: [{ parts: [{ text: `Act as an SEO expert. For the keyword "${keyword}", return JSON: {"titles":[5 titles],"metaDescription":"max 155 chars","slug":"url-slug"}` }] }],
-            generationConfig: { responseMimeType: 'application/json' },
+            contents: [
+              {
+                parts: [
+                  {
+                    text: `Act as an SEO expert. For the keyword "${keyword.trim()}", return JSON exactly in this shape: {"titles":["5 SEO titles"],"metaDescription":"max 155 chars","slug":"url-slug"}`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.8,
+            },
           }),
         }
       )
+
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Error ' + res.status)
-      setResult(JSON.parse(data.candidates[0].content.parts[0].text))
+      if (!res.ok) throw new Error(data.error?.message || `Error ${res.status}`)
+
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text
+      if (!text) throw new Error('Empty response. Try another keyword.')
+
+      const parsed = parseJson(text)
+      if (!Array.isArray(parsed.titles)) throw new Error('Unexpected response format.')
+
+      setResult(parsed)
     } catch (e) {
-      setError(e.message)
+      setError(e.message || 'Something went wrong.')
     } finally {
       setLoading(false)
     }
@@ -57,7 +94,7 @@ export default function App() {
           <span className="grad">AI SEO</span> Generator
         </h1>
         <p className="subtitle">
- Enter one keyword and get SEO-ready titles, a meta description, and a clean URL slug.
+          Enter one keyword and get SEO-ready titles, a meta description, and a clean URL slug.
         </p>
       </header>
 
@@ -66,10 +103,10 @@ export default function App() {
           className="search-input"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && keyword && !loading && generate()}
-              placeholder="Enter a keyword…  e.g. digital marketing"
+          onKeyDown={(e) => e.key === 'Enter' && generate()}
+          placeholder="Enter a keyword…  e.g. digital marketing"
         />
-        <button className="search-btn" disabled={!keyword || loading} onClick={generate}>
+        <button className="search-btn" disabled={!keyword.trim() || loading} onClick={generate}>
           {loading ? <span className="spinner" /> : 'Generate'}
         </button>
       </div>
