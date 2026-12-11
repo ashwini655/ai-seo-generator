@@ -2,7 +2,7 @@ import { useState } from 'react'
 import './App.css'
 
 
-
+const API_KEY = import.meta.env.VITE_API_KEY;
 function CopyBtn({ text }) {
   const [done, setDone] = useState(false)
   return (
